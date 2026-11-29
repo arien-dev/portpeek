@@ -1,0 +1,15 @@
+pkgbase = portpeek
+	pkgdesc = Port, process, TLS, and network inspector for developers
+	pkgver = 1.3.0
+	pkgrel = 1
+	url = https://github.com/arien-dev/portpeek
+	arch = any
+	license = GPL-2.0-only
+	makedepends = python-build
+	makedepends = python-hatchling
+	makedepends = python-installer
+	depends = python>=3.10
+	source = portpeek::git+https://github.com/arien-dev/portpeek.git#commit=9868589b649796baa1fc4192e599b79c487fe81f
+	sha256sums = SKIP
+
+pkgname = portpeek

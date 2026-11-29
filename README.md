@@ -40,6 +40,41 @@ pip install "git+https://github.com/arien-dev/portpeek.git"
 pip install -e /path/to/portpeek
 ```
 
+### Arch Linux (AUR)
+
+The root `PKGBUILD` and `.SRCINFO` are prepared for AUR submission. To build
+and test the package on Arch Linux:
+
+```bash
+sudo pacman -S --needed base-devel git python-build python-hatchling python-installer
+makepkg --syncdeps --cleanbuild
+```
+
+To publish it, first verify that `portpeek` is not already present in the AUR,
+create an AUR account, and add your SSH public key in your AUR account settings.
+Then clone the AUR package repository, copy these two files into it, regenerate
+`.SRCINFO`, and push:
+
+```bash
+ssh -T aur@aur.archlinux.org
+git clone ssh://aur@aur.archlinux.org/portpeek.git aur-portpeek
+cd aur-portpeek
+cp /path/to/upstream/portpeek/PKGBUILD /path/to/upstream/portpeek/.SRCINFO .
+makepkg --printsrcinfo > .SRCINFO
+git add PKGBUILD .SRCINFO
+git commit -m "Initial import"
+git push
+```
+
+The PKGBUILD pins the upstream source commit. When updating the AUR package,
+update `pkgver` and the commit in `source`, then regenerate `.SRCINFO`.
+
+After the AUR package is accepted, users can install it with:
+
+```bash
+yay -S portpeek
+```
+
 ## Quick Subcommands
 
 ```bash
