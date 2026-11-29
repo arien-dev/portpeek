@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <meta name="description" content="portpeek: Ports scannen, Prozesse finden und Netzwerkprobleme diagnostizieren – schnell, direkt im Terminal und ohne Runtime-Abhängigkeiten.">
+  <title>portpeek — Ports. Prozesse. Netzwerk.</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10151d;
+      --panel: #171f2a;
+      --text: #e7edf5;
+      --muted: #9aa8b8;
+      --line: #2a3543;
+      --green: #84f0b1;
+      --blue: #8bc8ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 75% 0, rgb(55 117 91 / 15%), transparent 34rem),
+        var(--bg);
+      color: var(--text);
+      font: 16px/1.65 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--green); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+    code {
+      color: #b7dcff;
+      font-size: .94em;
+    }
+
+    .wrap { width: min(1050px, calc(100% - 40px)); margin: 0 auto; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      padding: 22px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand { color: var(--text); font-weight: 800; letter-spacing: -.04em; font-size: 1.15rem; }
+    .brand span { color: var(--green); }
+    nav { display: flex; flex-wrap: wrap; gap: 22px; font-size: .92rem; }
+    nav a { color: var(--muted); }
+
+    .hero { padding: 84px 0 74px; }
+    .eyebrow { color: var(--green); font: 700 .78rem/1.4 ui-monospace, monospace; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { max-width: 760px; margin: 15px 0; font-size: clamp(2.6rem, 8vw, 5.3rem); line-height: .99; letter-spacing: -.065em; }
+    h1 span { color: var(--green); }
+    .lead { max-width: 650px; color: var(--muted); font-size: clamp(1.05rem, 2.4vw, 1.25rem); }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .button { display: inline-block; padding: 11px 17px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-weight: 700; }
+    .button.primary { border-color: var(--green); background: var(--green); color: #102019; }
+    .button:hover { text-decoration: none; transform: translateY(-1px); }
+    .note { margin-top: 17px; color: var(--muted); font-size: .9rem; }
+
+    section { padding: 52px 0; border-top: 1px solid var(--line); }
+    h2 { margin: 0 0 9px; font-size: clamp(1.7rem, 4vw, 2.35rem); letter-spacing: -.04em; }
+    .section-lead { margin: 0 0 25px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .card { padding: 20px; border: 1px solid var(--line); border-radius: 11px; background: rgb(23 31 42 / 78%); }
+    .card h3 { margin: 0 0 7px; font-size: 1.05rem; }
+    .card p { margin: 0; color: var(--muted); font-size: .94rem; }
+
+    .install {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #0b1016;
+    }
+    .install code { color: var(--green); overflow-wrap: anywhere; }
+    .install-label { color: var(--muted); font-size: .85rem; }
+
+    .examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    pre { overflow-x: auto; margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 9px; background: #0b1016; color: #d6e2ef; font-size: .9rem; line-height: 1.8; }
+    .example-title { display: block; margin-bottom: 8px; color: var(--blue); font: 700 .8rem/1.4 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+    .details { color: var(--muted); }
+    .details li { margin: 7px 0; }
+    footer { padding: 25px 0 38px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; }
+
+    @media (max-width: 720px) {
+      .hero { padding: 58px 0; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .examples { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 480px) {
+      .wrap { width: min(100% - 28px, 1050px); }
+      header { align-items: flex-start; flex-direction: column; }
+      nav { gap: 15px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header id="top">
+      <a class="brand" href="#top" aria-label="portpeek Startseite">port<span>peek</span></a>
+      <nav aria-label="Hauptnavigation">
+        <a href="#features">Features</a>
+        <a href="#installation">Installation</a>
+        <a href="#start">Schnellstart</a>
+        <a href="https://github.com/arien-dev/portpeek">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" style="border-top: 0">
+        <div class="eyebrow">Das kompakte Netzwerk-Werkzeug fürs Terminal</div>
+        <h1>Ports, Prozesse<br>und Netzwerk.<br><span>Einfach im Blick.</span></h1>
+        <p class="lead">
+          portpeek hilft dir, offene Ports zu finden, lokale Prozesse zuzuordnen
+          und Verbindungen samt TLS und HTTP zu untersuchen. Schnell, praktisch
+          und ohne zusätzliche Python-Runtime-Abhängigkeiten.
+        </p>
+        <div class="actions">
+          <a class="button primary" href="#installation">Jetzt installieren</a>
+          <a class="button" href="https://github.com/arien-dev/portpeek">Quellcode auf GitHub</a>
+        </div>
+        <p class="note">Python 3.10+ · POSIX-Systeme · Open Source · Runtime nur Python-Standardbibliothek</p>
+      </section>
+
+      <section id="features">
+        <h2>Was kann portpeek?</h2>
+        <p class="section-lead">Ein Werkzeug für typische Port- und Netzwerkfragen im Entwickleralltag.</p>
+        <div class="grid">
+          <article class="card">
+            <h3>Ports scannen</h3>
+            <p>Einzelne Ports, Bereiche, Hosts, CIDR-Netze und praktische Presets für Web, Datenbanken und Entwicklung prüfen.</p>
+          </article>
+          <article class="card">
+            <h3>Prozess finden</h3>
+            <p>Für lokale Ports PID, Benutzer, Kommandozeile, Bind-Adresse und Laufzeit anzeigen; bei Docker-Proxy auch Container-Infos.</p>
+          </article>
+          <article class="card">
+            <h3>Verbindungen diagnostizieren</h3>
+            <p>DNS-Auflösung, TCP-Latenz, TLS-Zertifikat sowie HTTP-Status und Header in einem Bericht untersuchen.</p>
+          </article>
+          <article class="card">
+            <h3>Freie Ports finden</h3>
+            <p>Einen freien lokalen Port oder einen zusammenhängenden Port-Block für Skripte und Entwicklungsserver ermitteln.</p>
+          </article>
+          <article class="card">
+            <h3>Beobachten & vergleichen</h3>
+            <p>Port-Status live beobachten, TCP-Erreichbarkeit testen oder Scan-Ergebnisse zweier Umgebungen vergleichen.</p>
+          </article>
+          <article class="card">
+            <h3>Ergebnisse exportieren</h3>
+            <p>Ausgaben als JSON, JSONL, CSV, Markdown oder Text speichern und im interaktiven Menü weiterarbeiten.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="installation">
+        <h2>Installation</h2>
+        <p class="section-lead">Mit <code>pipx</code> installieren – portpeek läuft in einer eigenen Umgebung und ist danach direkt verfügbar.</p>
+        <div class="install">
+          <div>
+            <span class="install-label">Im Terminal ausführen</span><br>
+            <code>pipx install py-portpeek</code>
+          </div>
+        </div>
+        <p class="details">Voraussetzung: Python 3.10 oder neuer und ein POSIX-kompatibles System. Falls <code>pipx</code> noch fehlt, installiere es über den Paketmanager deines Systems oder folge der <a href="https://pipx.pypa.io/stable/installation/">pipx-Installationsanleitung</a>.</p>
+      </section>
+
+      <section id="start">
+        <h2>Schnellstart</h2>
+        <p class="section-lead">Nach der Installation steht der Befehl <code>portpeek</code> bereit.</p>
+        <div class="examples">
+          <pre><span class="example-title">Port prüfen</span>portpeek 3000
+portpeek 80,443 --services
+portpeek 3000-3010 --host 127.0.0.1</pre>
+          <pre><span class="example-title">Prozess & lokale Ports</span>portpeek who 3000
+portpeek list</pre>
+          <pre><span class="example-title">Diagnose & Netzwerk</span>portpeek doctor example.com:443
+portpeek ping db.internal:5432 -c 5</pre>
+          <pre><span class="example-title">Freien Port finden & exportieren</span>portpeek freeport
+portpeek --preset web -o report.md
+portpeek menu</pre>
+        </div>
+        <p class="details">Weitere Optionen und Beispiele findest du mit <code>portpeek --help</code> oder in der vollständigen <a href="https://github.com/arien-dev/portpeek#readme">Dokumentation auf GitHub</a>. Die Statuswerte unterscheiden offen, geschlossen, Zeitüberschreitung und Fehler.</p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span>portpeek · entwickelt von <a href="https://github.com/arien-dev">arien-dev</a> · GPL-2.0</span>
+        <a href="https://github.com/arien-dev/portpeek">GitHub Repository & Issues</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
