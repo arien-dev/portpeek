@@ -230,7 +230,6 @@ def _menu_doctor() -> None:
 
 def _menu_web() -> None:
     host = input("Host [127.0.0.1]: ").strip() or "127.0.0.1"
-    ports = PRESETS["dev"][:3] + PRESETS["web"]
     # unique preserve order
     seen: set[int] = set()
     plist = []

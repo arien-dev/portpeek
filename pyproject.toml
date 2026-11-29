@@ -8,7 +8,7 @@ version = "1.3.0"
 description = "Ultra-fast all-in-one port, process, TLS & network inspector for developers (stdlib only)."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "GPL-2.0-only"
 authors = [
   { name = "Arien Tschemeris" }
 ]
@@ -17,7 +17,7 @@ keywords = ["tcp", "ports", "scanner", "cli", "network", "devops"]
 classifiers = [
   "Environment :: Console",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
+  "License :: OSI Approved :: GNU General Public License v2 (GPLv2)",
   "Operating System :: POSIX",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
@@ -37,3 +37,6 @@ Issues = "https://github.com/arien-dev/portpeek/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/portpeek"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

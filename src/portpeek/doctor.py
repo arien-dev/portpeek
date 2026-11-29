@@ -281,7 +281,7 @@ def build_diagnosis(report: dict[str, Any]) -> list[str]:
             )
         elif "timed out" in err or "timeout" in err:
             msgs.append(
-                f"Timeout — firewall DROP, filtered port, or host offline (ICMP may still work)."
+                "Timeout — firewall DROP, filtered port, or host offline (ICMP may still work)."
             )
         elif "route" in err or "unreachable" in err:
             msgs.append("Network unreachable — routing / VPN / interface problem.")
@@ -472,24 +472,28 @@ def diff_hosts(
     res_b = {r["port"]: r for r in scan_target(host_b, ports, timeout=timeout, workers=workers)}
     rows = []
     for p in ports:
-        a_open = res_a[p]["status"] == "open"
-        b_open = res_b[p]["status"] == "open"
-        if a_open and b_open:
+        status_a = res_a[p]["status"]
+        status_b = res_b[p]["status"]
+        if status_a == status_b == "open":
             tag = "BOTH OPEN"
-        elif not a_open and not b_open:
-            tag = "BOTH FREE"
-        elif a_open:
+        elif status_a == status_b == "closed":
+            tag = "BOTH CLOSED"
+        elif status_a == "open" and status_b == "closed":
             tag = "ONLY ON A"
-        else:
+        elif status_a == "closed" and status_b == "open":
             tag = "ONLY ON B"
+        elif status_a == status_b:
+            tag = f"BOTH {status_a.upper()}"
+        else:
+            tag = "INCONCLUSIVE"
         rows.append(
             {
                 "port": p,
                 "service": service_name(p),
                 "host_a": host_a,
                 "host_b": host_b,
-                "status_a": res_a[p]["status"],
-                "status_b": res_b[p]["status"],
+                "status_a": status_a,
+                "status_b": status_b,
                 "diff": tag,
             }
         )
@@ -510,7 +514,10 @@ def format_diff(rows: list[dict[str, Any]], *, no_color: bool = False) -> str:
         "ONLY ON A": ANSI_RED,
         "ONLY ON B": ANSI_YELLOW,
         "BOTH OPEN": ANSI_GREEN,
-        "BOTH FREE": ANSI_CYAN,
+        "BOTH CLOSED": ANSI_CYAN,
+        "BOTH TIMEOUT": ANSI_YELLOW,
+        "BOTH ERROR": ANSI_YELLOW,
+        "INCONCLUSIVE": ANSI_YELLOW,
     }
     for r in rows:
         tag = r["diff"]
