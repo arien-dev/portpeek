@@ -15,6 +15,12 @@
 `made by arien-dev • https://github.com/arien-dev/portpeek`
 
 Pure Python ≥ 3.10 standard library — **zero runtime dependencies**.
+Platform support is POSIX-only; Windows is not currently supported.
+
+Scan results distinguish `open`, `closed`, `timeout`, and `error`; timeouts and
+resolution failures are not reported as free ports. `--timeout` applies to each
+TCP connection attempt; system DNS resolution can take longer. Hosts are scanned
+sequentially and each host scan is capped at 64 concurrent workers.
 
 ## Features
 
@@ -113,8 +119,8 @@ portpeek doctor --help
 
 | Code | Meaning |
 |------|---------|
-| 0 | Success / all scanned ports free / TCP reachable (doctor/ping) |
-| 1 | At least one port in use / not found / unreachable |
+| 0 | Success / all scanned ports closed / TCP reachable (doctor/ping) |
+| 1 | At least one open port, scan error/timeout, no free port, or unreachable TCP target |
 | 2 | Usage / parse error |
 | 130 | Interrupted (`Ctrl+C`) |
 

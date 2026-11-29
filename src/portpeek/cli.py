@@ -338,7 +338,7 @@ plus a plain-English diagnosis line.
 """,
         "diff": """usage: portpeek diff <HOST_A> <HOST_B> [PORTS|PRESET]
 
-Compare two hosts side-by-side: ONLY ON A / ONLY ON B / BOTH OPEN / BOTH FREE.
+Compare two hosts side-by-side: ONLY ON A / ONLY ON B / BOTH OPEN / BOTH CLOSED.
 PORTS may be ranges or a preset name (web, db, dev, common).
 """,
         "ping": """usage: portpeek ping <HOST:PORT> [-c COUNT] [--interval SEC] [--timeout SEC]
@@ -490,9 +490,13 @@ def cmd_diff(args: argparse.Namespace) -> int:
     elif not args.quiet:
         print(format_diff(rows, no_color=args.no_color))
     _maybe_export(args, rows)
-    # Exit 1 if there are differences in openness
-    differs = any(r["diff"] in ("ONLY ON A", "ONLY ON B") for r in rows)
-    return 1 if differs else 0
+    # Fail on openness differences or results that could not be resolved.
+    has_difference = any(r["diff"] in ("ONLY ON A", "ONLY ON B") for r in rows)
+    has_unresolved = any(
+        r["status_a"] in ("timeout", "error") or r["status_b"] in ("timeout", "error")
+        for r in rows
+    )
+    return 1 if has_difference or has_unresolved else 0
 
 
 def cmd_ping(args: argparse.Namespace) -> int:
@@ -584,7 +588,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
     if args.find_free:
         for item in results:
-            if item["status"] == "free":
+            if item["status"] == "closed":
                 if not args.quiet:
                     print(json.dumps(item, indent=2) if args.json else item["port"])
                     if args.copy:
@@ -598,14 +602,17 @@ def cmd_scan(args: argparse.Namespace) -> int:
     if args.only_open:
         filtered = [r for r in results if r["status"] == "open"]
     elif args.only_free:
-        filtered = [r for r in results if r["status"] == "free"]
+        filtered = [r for r in results if r["status"] == "closed"]
     if args.max_latency is not None:
         filtered = [
-            r for r in filtered if r.get("latency_ms", 0) <= args.max_latency or r["status"] == "free"
+            r
+            for r in filtered
+            if r.get("latency_ms", 0) <= args.max_latency or r["status"] == "closed"
         ]
 
     _maybe_export(args, filtered, meta={"hosts": hosts, "ports_count": len(ports)})
 
+    has_unresolved = any(r["status"] in ("timeout", "error") for r in results)
     any_open = any(r["status"] == "open" for r in results)
 
     if not args.quiet:
@@ -621,7 +628,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
             if args.summary:
                 print_summary(results, no_color=args.no_color)
 
-    return 1 if any_open else 0
+    return 1 if any_open or has_unresolved else 0
 
 
 def _maybe_export(

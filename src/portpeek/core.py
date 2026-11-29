@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import errno
 import ipaddress
 import json
 import os
@@ -24,6 +25,8 @@ from .constants import (
     DEFAULT_HOST,
     PRESETS,
 )
+
+MAX_SCAN_WORKERS = 64
 
 
 # ---------------------------------------------------------------------------
@@ -243,39 +246,68 @@ def check_port(
     timeout: float = 0.25,
     measure_latency: bool = False,
     grab_banner: bool = False,
+    addresses: list[tuple[Any, ...]] | None = None,
 ) -> dict[str, Any]:
     """Check a single TCP port using getaddrinfo (IPv4/IPv6)."""
     start_time = time.perf_counter()
-    is_open = False
+    status = "error"
     banner: str | None = None
+    error_codes: list[int] = []
     error: str | None = None
 
     try:
-        addr_info = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        addr_info = addresses
+        if addr_info is None:
+            addr_info = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        if not addr_info:
+            error = f"No addresses found for {host}"
+
         for family, socktype, proto, _, sockaddr in addr_info:
-            with socket.socket(family, socktype, proto) as sock:
-                sock.settimeout(timeout)
-                if sock.connect_ex(sockaddr) == 0:
-                    is_open = True
-                    if grab_banner:
-                        banner = _grab_banner(sock, port)
-                    break
+            if family == socket.AF_INET6:
+                sockaddr = (sockaddr[0], port, *sockaddr[2:])
+            else:
+                sockaddr = (sockaddr[0], port)
+            try:
+                with socket.socket(family, socktype, proto) as sock:
+                    sock.settimeout(timeout)
+                    result = sock.connect_ex(sockaddr)
+                    if result == 0:
+                        status = "open"
+                        if grab_banner:
+                            banner = _grab_banner(sock, port)
+                        break
+                    error_codes.append(result)
+                    error = os.strerror(result)
+            except OSError as exc:
+                if exc.errno is not None:
+                    error_codes.append(exc.errno)
+                error = str(exc)
     except OSError as exc:
-        is_open = False
+        status = "error"
         error = str(exc)
+
+    if status != "open":
+        timeout_codes = {errno.ETIMEDOUT, errno.EAGAIN, errno.EWOULDBLOCK}
+        if error_codes and all(code == errno.ECONNREFUSED for code in error_codes):
+            status = "closed"
+            error = None
+        elif any(code in timeout_codes for code in error_codes):
+            status = "timeout"
+        else:
+            status = "error"
 
     elapsed_ms = round((time.perf_counter() - start_time) * 1000, 1)
     result: dict[str, Any] = {
         "host": host,
         "port": port,
-        "status": "open" if is_open else "free",
+        "status": status,
         "service": service_name(port),
     }
     if measure_latency:
         result["latency_ms"] = elapsed_ms
-    if grab_banner and is_open:
+    if grab_banner and status == "open":
         result["banner"] = banner or "-"
-    if error:
+    if error and status in ("timeout", "error"):
         result["error"] = error
     return result
 
@@ -290,11 +322,30 @@ def scan_target(
 ) -> list[dict[str, Any]]:
     if not ports:
         return []
+    started = time.perf_counter()
+    try:
+        addresses = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+    except OSError as exc:
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+        results = []
+        for port in ports:
+            result: dict[str, Any] = {
+                "host": host,
+                "port": port,
+                "status": "error",
+                "service": service_name(port),
+                "error": str(exc),
+            }
+            if measure_latency:
+                result["latency_ms"] = elapsed_ms
+            results.append(result)
+        return results
+
     results_by_port: dict[int, dict[str, Any]] = {}
-    max_workers = max(1, min(workers, len(ports)))
+    max_workers = max(1, min(workers, MAX_SCAN_WORKERS, len(ports)))
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = {
-            pool.submit(check_port, host, port, timeout, measure_latency, grab_banner): port
+            pool.submit(check_port, host, port, timeout, measure_latency, grab_banner, addresses): port
             for port in ports
         }
         for future in as_completed(futures):
@@ -330,7 +381,7 @@ def find_free_block(ports: list[int], results: list[dict[str, Any]], block_size:
     status_map = {r["port"]: r["status"] for r in results}
     run: list[int] = []
     for p in ports:
-        if status_map.get(p) == "free":
+        if status_map.get(p) == "closed":
             run.append(p)
             if len(run) == block_size:
                 return run
@@ -400,11 +451,14 @@ def print_results(
 ) -> None:
     color = use_color(no_color)
     for r in results:
-        is_open = r["status"] == "open"
-        if is_open:
+        status = r["status"]
+        if status == "open":
             tag = f"{ANSI_RED}[IN USE]{ANSI_RESET}" if color else "[IN USE]"
-        else:
+        elif status == "closed":
             tag = f"{ANSI_GREEN}[FREE]  {ANSI_RESET}" if color else "[FREE]  "
+        else:
+            label = status.upper()
+            tag = f"{ANSI_YELLOW}[{label}]{ANSI_RESET}" if color else f"[{label}]"
 
         svc = f" ({r['service']})" if show_services else ""
         lat = f" [{r['latency_ms']} ms]" if "latency_ms" in r else ""
@@ -425,9 +479,10 @@ def print_results(
 
 def print_summary(results: list[dict[str, Any]], no_color: bool = False) -> None:
     open_n = sum(1 for r in results if r["status"] == "open")
-    free_n = len(results) - open_n
+    closed_n = sum(1 for r in results if r["status"] == "closed")
+    unresolved_n = len(results) - open_n - closed_n
     color = use_color(no_color)
-    line = f"Summary: {open_n} open, {free_n} free, {len(results)} total"
+    line = f"Summary: {open_n} open, {closed_n} closed, {unresolved_n} unresolved, {len(results)} total"
     if color:
         print(f"\n{ANSI_DIM}{line}{ANSI_RESET}")
     else:
@@ -614,7 +669,13 @@ def watch_loop(
                 if prev is not None and prev != curr:
                     change = f"  <-- CHANGED ({prev} -> {curr})"
                 prev_states[key] = curr
-                tag = "[IN USE]" if curr == "open" else "[FREE]  "
+                tag = (
+                    "[IN USE]"
+                    if curr == "open"
+                    else "[FREE]  "
+                    if curr == "closed"
+                    else f"[{curr.upper()}]"
+                )
                 svc = f" ({r['service']})" if show_services else ""
                 lat = f" [{r['latency_ms']} ms]" if "latency_ms" in r else ""
                 print(f"{tag} {r['host']}:{r['port']}{svc}{lat}{change}")
