@@ -14,6 +14,11 @@ class CheckPortTests(unittest.TestCase):
         self.sock = mock.MagicMock()
         self.sock.__enter__.return_value = self.sock
 
+    def test_service_name_handles_invalid_system_database_encoding(self):
+        error = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+        with mock.patch.object(core.socket, "getservbyport", side_effect=error):
+            self.assertEqual(core.service_name(443), "-")
+
     def test_refused_connection_is_closed(self):
         self.sock.connect_ex.return_value = errno.ECONNREFUSED
         with (

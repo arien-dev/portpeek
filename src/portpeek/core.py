@@ -222,7 +222,7 @@ def resolve_hosts_and_ports(
 def service_name(port: int) -> str:
     try:
         return socket.getservbyport(port, "tcp")
-    except OSError:
+    except (OSError, UnicodeError):
         return "-"
 
 
