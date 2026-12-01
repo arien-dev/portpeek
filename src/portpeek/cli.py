@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import webbrowser
 from typing import Any, Sequence
@@ -83,6 +84,46 @@ def _c(text: str, *codes: str, on: bool) -> str:
     if not on or not codes:
         return text
     return f"{''.join(codes)}{text}{ANSI_RESET}"
+
+
+def _positive_float(value: str) -> float:
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be a number greater than 0") from exc
+    if not math.isfinite(parsed) or parsed <= 0:
+        raise argparse.ArgumentTypeError("must be a finite number greater than 0")
+    return parsed
+
+
+def _non_negative_float(value: str) -> float:
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be a number greater than or equal to 0") from exc
+    if not math.isfinite(parsed) or parsed < 0:
+        raise argparse.ArgumentTypeError("must be a finite number greater than or equal to 0")
+    return parsed
+
+
+def _positive_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer greater than 0") from exc
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be an integer greater than 0")
+    return parsed
+
+
+def _non_negative_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer greater than or equal to 0") from exc
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be an integer greater than or equal to 0")
+    return parsed
 
 
 def format_help_text(*, color: bool | None = None) -> str:
@@ -264,15 +305,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host-file", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--cidr", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--preset", choices=sorted(PRESETS.keys()), default=None, help=argparse.SUPPRESS)
-    parser.add_argument("--timeout", type=float, default=0.25, help=argparse.SUPPRESS)
-    parser.add_argument("--workers", type=int, default=64, help=argparse.SUPPRESS)
+    parser.add_argument("--timeout", type=_positive_float, default=0.25, help=argparse.SUPPRESS)
+    parser.add_argument("--workers", type=_positive_int, default=64, help=argparse.SUPPRESS)
     parser.add_argument("--services", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--latency", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--banner", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--proc", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--find-free", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--block", type=int, default=0, help=argparse.SUPPRESS)
-    parser.add_argument("--watch", nargs="?", const=1.5, type=float, metavar="SEC", help=argparse.SUPPRESS)
+    parser.add_argument("--block", type=_non_negative_int, default=0, help=argparse.SUPPRESS)
+    parser.add_argument("--watch", nargs="?", const=1.5, type=_positive_float, metavar="SEC", help=argparse.SUPPRESS)
     parser.add_argument(
         "-o",
         "--output",
@@ -286,7 +327,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--quiet", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--summary", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--max-latency", type=float, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--max-latency", type=_non_negative_float, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--tls", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--copy", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--kill", action="store_true", help=argparse.SUPPRESS)
@@ -295,8 +336,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dev-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--public", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--search", default=None, help=argparse.SUPPRESS)
-    parser.add_argument("-c", "--count", type=int, default=None, help=argparse.SUPPRESS)
-    parser.add_argument("--interval", type=float, default=1.0, help=argparse.SUPPRESS)
+    parser.add_argument("-c", "--count", type=_positive_int, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--interval", type=_positive_float, default=1.0, help=argparse.SUPPRESS)
 
     filter_group = parser.add_mutually_exclusive_group()
     filter_group.add_argument("--only-open", action="store_true", help=argparse.SUPPRESS)
@@ -311,6 +352,7 @@ def _subcommand_help(name: str) -> str:
 
 Find the next free TCP port (default range 3000-3999).
 Prints only the port number — perfect for PORT=$(portpeek freeport).
+The port is not reserved; another process may claim it before you bind.
 
   --block N    Require N contiguous free ports (prints space-separated list)
   --copy       Copy result to clipboard (wl-copy / xclip / pbcopy / clip)

@@ -104,6 +104,10 @@ portpeek ping db.internal:5432 -c 5
 portpeek repo
 ```
 
+`freeport` only checks whether a port appears available; it does not reserve it.
+Another process can claim it before your program binds, so scripts should handle
+bind failures.
+
 ## Classic Scanner (backwards compatible)
 
 ```bash

@@ -1,9 +1,12 @@
 import errno
+import os
 import socket
+import tempfile
 import unittest
 from unittest import mock
 
 from portpeek import core
+from portpeek.local import _proc_start_ticks
 
 
 class CheckPortTests(unittest.TestCase):
@@ -93,6 +96,23 @@ class CheckPortTests(unittest.TestCase):
 
         self.assertIsNone(core.find_free_block(ports, results, 2))
         self.assertEqual(core.find_free_block(ports, results, 1), [3000])
+
+    def test_proc_stat_start_time_handles_spaces_and_parentheses_in_name(self):
+        fields = ["S", *(str(i) for i in range(4, 23))]
+        self.assertEqual(_proc_start_ticks(f"123 (worker ) with spaces) {' '.join(fields)}"), 22)
+
+    def test_markdown_export_escapes_table_delimiters_and_line_breaks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "report.md")
+            core.export_results(
+                path,
+                [{"host": "dev|box\nsecondary", "port": 3000, "status": "open"}],
+            )
+
+            with open(path, encoding="utf-8") as report:
+                content = report.read()
+
+        self.assertIn("dev\\|box<br>secondary", content)
 
 
 if __name__ == "__main__":

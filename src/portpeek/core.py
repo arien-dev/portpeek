@@ -550,11 +550,11 @@ def export_results(
             if include_meta:
                 f.write(f"_Generated: {payload_meta['generated_at']}_ · {payload_meta['count']} rows\n\n")
             cols = _csv_fields(rows)
-            f.write("| " + " | ".join(cols) + " |\n")
+            f.write("| " + " | ".join(_markdown_cell(c) for c in cols) + " |\n")
             f.write("| " + " | ".join("---" for _ in cols) + " |\n")
             for row in rows:
                 flat = _flatten_row(row, cols)
-                f.write("| " + " | ".join(str(flat.get(c, "")) for c in cols) + " |\n")
+                f.write("| " + " | ".join(_markdown_cell(flat.get(c, "")) for c in cols) + " |\n")
     elif ext == ".txt":
         with open(path, "w", encoding="utf-8") as f:
             if include_meta:
@@ -573,6 +573,13 @@ def export_results(
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, default=str)
     return path
+
+
+def _markdown_cell(value: Any) -> str:
+    """Escape Markdown table delimiters and keep cell contents on one row."""
+    return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("\r\n", "<br>").replace(
+        "\r", "<br>"
+    ).replace("\n", "<br>")
 
 
 def _csv_fields(rows: list[dict[str, Any]]) -> list[str]:

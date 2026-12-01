@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
+from . import __version__
 from .constants import CERT_WARN_DAYS, HTTP_PORTS, HTTPS_PORTS, TLS_PORTS
 from .core import scan_target, service_name
 
@@ -17,33 +18,50 @@ from .core import scan_target, service_name
 def parse_endpoint(spec: str, port: int | None = None) -> tuple[str, int]:
     """Parse 'HOST', 'HOST:PORT', 'http(s)://HOST:PORT/...' into (host, port)."""
     raw = spec.strip()
+    if not raw:
+        raise ValueError("Host is required")
     if "://" in raw:
-        parsed = urlparse(raw)
-        host = parsed.hostname or raw
-        p = parsed.port
-        if p is None:
-            p = 443 if parsed.scheme == "https" else 80
-        return host, p
-    if raw.startswith("[") and "]" in raw:
+        try:
+            parsed = urlparse(raw)
+            host = parsed.hostname
+            p = parsed.port
+        except ValueError as exc:
+            raise ValueError(f"Invalid endpoint: '{spec}'") from exc
+        if parsed.scheme not in ("http", "https") or not host:
+            raise ValueError(f"Invalid endpoint: '{spec}' (use http(s)://HOST[:PORT])")
+        return host, _validate_port(p if p is not None else (443 if parsed.scheme == "https" else 80))
+    if raw.startswith("["):
+        if "]" not in raw:
+            raise ValueError(f"Invalid endpoint: '{spec}'")
         end = raw.find("]")
         host = raw[1:end]
+        if not host:
+            raise ValueError("Host is required")
         rest = raw[end + 1 :]
         if rest.startswith(":") and rest[1:].isdigit():
-            return host, int(rest[1:])
-        if port is not None:
-            return host, port
+            return host, _validate_port(int(rest[1:]))
+        if not rest and port is not None:
+            return host, _validate_port(port)
         raise ValueError("Port required")
     if port is not None:
         # host + separate port arg
-        if ":" in raw and raw.count(":") == 1 and raw.rsplit(":", 1)[1].isdigit():
+        if raw.count(":") == 1:
             h, p = raw.rsplit(":", 1)
-            return h, int(p)
-        return raw, port
+            if p.isdigit():
+                return h, _validate_port(int(p))
+            raise ValueError(f"Invalid endpoint: '{spec}'")
+        return raw, _validate_port(port)
     if raw.count(":") == 1:
         h, p = raw.rsplit(":", 1)
         if p.isdigit():
-            return h, int(p)
+            return h, _validate_port(int(p))
     raise ValueError(f"Need HOST:PORT (got '{spec}')")
+
+
+def _validate_port(port: int) -> int:
+    if not 1 <= port <= 65535:
+        raise ValueError(f"Port must be between 1 and 65535: {port}")
+    return port
 
 
 def resolve_dns(host: str) -> dict[str, Any]:
@@ -182,22 +200,23 @@ def _parse_cert(cert: dict[str, Any] | None) -> dict[str, Any]:
 def http_probe(host: str, port: int, *, use_tls: bool = False, timeout: float = 3.0) -> dict[str, Any]:
     result: dict[str, Any] = {"error": None}
     conn: http.client.HTTPConnection | http.client.HTTPSConnection
+    headers = {"User-Agent": f"portpeek/{__version__}", "Host": host}
     t0 = time.perf_counter()
     try:
         if use_tls:
             ctx = ssl.create_default_context()
             try:
                 conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=ctx)
-                conn.request("HEAD", "/", headers={"User-Agent": "portpeek/1.3", "Host": host})
+                conn.request("HEAD", "/", headers=headers)
                 resp = conn.getresponse()
             except ssl.SSLError:
                 ctx = ssl._create_unverified_context()  # noqa: SLF001
                 conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=ctx)
-                conn.request("HEAD", "/", headers={"User-Agent": "portpeek/1.3", "Host": host})
+                conn.request("HEAD", "/", headers=headers)
                 resp = conn.getresponse()
         else:
             conn = http.client.HTTPConnection(host, port, timeout=timeout)
-            conn.request("HEAD", "/", headers={"User-Agent": "portpeek/1.3", "Host": host})
+            conn.request("HEAD", "/", headers=headers)
             resp = conn.getresponse()
         # Some servers dislike HEAD — retry GET
         if resp.status in (405, 501):
@@ -208,7 +227,7 @@ def http_probe(host: str, port: int, *, use_tls: bool = False, timeout: float = 
                 )
             else:
                 conn = http.client.HTTPConnection(host, port, timeout=timeout)
-            conn.request("GET", "/", headers={"User-Agent": "portpeek/1.3", "Host": host})
+            conn.request("GET", "/", headers=headers)
             resp = conn.getresponse()
         headers = {k.lower(): v for k, v in resp.getheaders()}
         result.update(

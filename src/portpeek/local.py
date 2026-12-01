@@ -150,9 +150,7 @@ def process_info(pid: int | None) -> dict[str, Any]:
         info["user"] = "-"
     try:
         with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
-            # field 22 (1-indexed) = starttime in clock ticks
-            parts = f.read().split()
-            start_ticks = int(parts[21])
+            start_ticks = _proc_start_ticks(f.read())
         hz = os.sysconf(os.sysconf_names.get("SC_CLK_TCK", "SC_CLK_TCK")) if hasattr(os, "sysconf") else 100
         with open("/proc/uptime", encoding="utf-8") as f:
             uptime_sec = float(f.read().split()[0])
@@ -163,6 +161,16 @@ def process_info(pid: int | None) -> dict[str, Any]:
         info["uptime"] = "-"
         info["uptime_sec"] = None
     return info
+
+
+def _proc_start_ticks(stat: str) -> int:
+    """Read proc stat's field 22 while allowing spaces and parentheses in comm."""
+    closing_paren = stat.rfind(")")
+    if closing_paren == -1:
+        raise ValueError("Malformed /proc stat")
+    fields = stat[closing_paren + 1 :].split()
+    # The remainder begins at field 3 (state), so field 22 is index 19.
+    return int(fields[19])
 
 
 def kill_pid(pid: int, *, force: bool = False, yes: bool = False) -> tuple[bool, str]:
