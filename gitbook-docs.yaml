@@ -1,0 +1,18 @@
+# GitBook Site Git Sync configuration.
+# Schema: https://api.gitbook.com/gitbook-docs.yaml
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+version: 1
+
+site:
+  title: portpeek
+  structure:
+    # The repository has no dedicated documentation directory: the only
+    # Markdown documentation is README.md at the repository root, so the
+    # single space is mapped onto the root directory itself.
+    - type: space
+      key: space-portpeek
+      title: portpeek
+      path: portpeek
+      default: true
+      content:
+        directory: .
